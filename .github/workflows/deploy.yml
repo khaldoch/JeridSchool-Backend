@@ -1,0 +1,134 @@
+name: 🚀 CI-CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: 🏗️ Build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: 📦 Install dependencies
+        run: npm ci
+
+      - name: 🔨 Build Application
+        run: npm run build
+
+      - name: 📤 Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-files
+          path: |
+            .
+            !node_modules
+            !.git
+          compression-level: 9
+          retention-days: 1
+
+  deploy:
+    name: 🚀 Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: 📥 Download Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: build-files
+          path: .
+          merge-multiple: true
+
+      - name: 🚢 Copy files to droplet
+        uses: appleboy/scp-action@master
+        with:
+          host: ${{ secrets.DIGITALOCEAN_HOST }}
+          username: ${{ secrets.DIGITALOCEAN_USERNAME }}
+          password: ${{ secrets.DIGITALOCEAN_PASSWORD }}
+          source: '.'
+          target: '~/app'
+          rm: true
+
+      - name: 🌟 Deploy to DigitalOcean droplet
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.DIGITALOCEAN_HOST }}
+          username: ${{ secrets.DIGITALOCEAN_USERNAME }}
+          password: ${{ secrets.DIGITALOCEAN_PASSWORD }}
+          script: |
+            cd ~/app
+
+            # Ensure Dockerfile is present
+            if [ ! -f Dockerfile ]; then
+              echo "❌ Dockerfile is missing!"
+              exit 1
+            fi
+
+            echo "🧹 Removing old Docker image..."
+            docker stop nestapp || true
+            docker rm nestapp || true
+            docker rmi -f nestapp || true
+
+            echo "🔨 Building Docker image..."
+            docker build --no-cache -t nestapp .
+
+            echo "🌐 Creating network if it doesn't exist..."
+            docker network create jeridschool_network || true
+
+            echo "🚀 Starting new container..."
+            CONTAINER_ID=$(docker run -d --name nestapp -p 3000:3000 \
+              --network jeridschool_network \
+              -e NODE_ENV=production \
+              -e "DB_HOST=${{ secrets.DB_HOST }}" \
+              -e "DB_USERNAME=${{ secrets.DB_USERNAME }}" \
+              -e "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" \
+              -e "DB_NAME=${{ secrets.DB_NAME }}" \
+              -e "DB_PORT=${{ secrets.DB_PORT }}" \
+              -e DB_SSL=true \
+              -e "DB_SYNCHRONIZE=${{ secrets.DB_SYNCHRONIZE }}" \
+              -e "JWT_SECRET=${{ secrets.JWT_SECRET }}" \
+              -e "JWT_EXPIRATION=${{ secrets.JWT_EXPIRATION }}" \
+              -e "JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}" \
+              -e "JWT_REFRESH_EXPIRATION=${{ secrets.JWT_REFRESH_EXPIRATION }}" \
+              -e "CDN_TOKEN=${{ secrets.CDN_TOKEN }}" \
+              -e "MAILGUN_API_KEY=${{ secrets.MAILGUN_API_KEY }}" \
+              -e "MAILGUN_DOMAIN=${{ secrets.MAILGUN_DOMAIN }}" \
+              -e "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}" \
+              -e "RESEND_FROM_EMAIL=${{ secrets.RESEND_FROM_EMAIL }}" \
+              -e "OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}" \
+              -e "CLOUDFLARE_TURNSTILE_SITE_KEY=${{ secrets.CLOUDFLARE_TURNSTILE_SECRET_KEY }}" \
+              -e "CLOUDFLARE_TURNSTILE_SECRET_KEY=${{ secrets.CLOUDFLARE_TURNSTILE_SECRET_KEY }}" \
+              nestapp)
+
+            if [ -z "$CONTAINER_ID" ]; then
+              echo "❌ Failed to create container!"
+              exit 1
+            fi
+
+            echo "📋 Container ID: $CONTAINER_ID"
+            
+            # Wait a moment for container to start
+            sleep 5
+            
+            # Check if container is running
+            if ! docker ps --filter "id=$CONTAINER_ID" --filter "status=running" | grep -q nestapp; then
+              echo "❌ Container failed to start. Checking logs..."
+              docker logs nestapp
+              exit 1
+            fi
+
+            echo "✅ Deployment completed successfully!"

@@ -1,0 +1,16 @@
+{
+  "name": "Pre-Commit Test Suite",
+  "description": "Run critical tests before git commits",
+  "trigger": {
+    "type": "manual",
+    "button_text": "Run Pre-Commit Tests"
+  },
+  "actions": [
+    {
+      "type": "agent_execution",
+      "prompt": "User wants to run pre-commit tests. Execute the following in order with approval:\n1. Code quality checks (lint, format)\n2. Critical security tests (auth, JWT, SQL injection)\n3. Unit tests with coverage\n4. Integration tests for modified modules\n\nPresent each phase for approval and provide detailed results.",
+      "auto_approve": false
+    }
+  ],
+  "enabled": true
+}

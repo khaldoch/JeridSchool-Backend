@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authenticated File Upload Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .section {
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .upload-section {
+            border: 2px dashed #ddd;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        .upload-section.dragover {
+            border-color: #007bff;
+            background-color: #f0f8ff;
+        }
+        .preview-image {
+            max-width: 200px;
+            max-height: 200px;
+            margin: 10px;
+            border-radius: 5px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        input, button, select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        input[type="text"], input[type="email"], input[type="password"] {
+            flex: 1;
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .file-info {
+            font-size: 0.9em;
+            color: #666;
+            margin: 10px 0;
+        }
+        .result {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        pre {
+            background-color: #f1f3f4;
+            padding: 10px;
+            border-radius: 3px;
+            overflow-x: auto;
+            font-size: 12px;
+        }
+        .hidden {
+            display: none;
+        }
+        .token-display {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 3px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 12px;
+            word-break: break-all;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>Authenticated File Upload Test</h1>
+    <p>This test authenticates with the API and then tests file upload with a real JWT token.</p>
+    
+    <!-- Authentication Section -->
+    <div class="section" id="auth-section">
+        <h2>1. Authentication</h2>
+        <div class="status info" id="auth-status">Please login to get a JWT token</div>
+        
+        <div class="input-group">
+            <input type="email" id="email" placeholder="Email" value="admin@example.com" />
+            <input type="password" id="password" placeholder="Password" value="Admin@123" />
+            <button id="login-btn">Login</button>
+        </div>
+        
+        <div id="token-section" class="hidden">
+            <h3>JWT Token:</h3>
+            <div class="token-display" id="token-display"></div>
+            <p><strong>User Info:</strong> <span id="user-info"></span></p>
+        </div>
+    </div>
+
+    <!-- File Upload Section -->
+    <div class="section hidden" id="upload-section">
+        <h2>2. File Upload Test</h2>
+        <div class="status info" id="upload-status">Ready to test file upload</div>
+        
+        <!-- Conversation ID Input -->
+        <div class="input-group">
+            <input type="text" id="conversation-id" placeholder="Conversation ID (optional for test)" />
+            <input type="text" id="message-content" placeholder="Optional message content" />
+        </div>
+        
+        <!-- File Upload Area -->
+        <div class="upload-section" id="file-drop-zone">
+            <p>Drag and drop files here or click to select</p>
+            <input type="file" id="file-input" style="display: none;" accept="image/*,.pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx" />
+            <button id="select-file-btn">Select File</button>
+            <div id="file-preview"></div>
+        </div>
+
+        <div class="input-group">
+            <button id="upload-btn" disabled>Upload File with Authentication</button>
+            <button id="dev-upload-btn" disabled>Upload via Dev Endpoint (No Auth)</button>
+            <button id="clear-btn">Clear</button>
+        </div>
+    </div>
+
+    <div id="result-section"></div>
+
+    <script>
+        let jwtToken = null;
+        let selectedFile = null;
+        let userInfo = null;
+
+        // DOM elements
+        const authStatus = document.getElementById('auth-status');
+        const uploadStatus = document.getElementById('upload-status');
+        const tokenSection = document.getElementById('token-section');
+        const tokenDisplay = document.getElementById('token-display');
+        const userInfoDisplay = document.getElementById('user-info');
+        const uploadSection = document.getElementById('upload-section');
+        const fileInput = document.getElementById('file-input');
+        const filePreview = document.getElementById('file-preview');
+        const fileDropZone = document.getElementById('file-drop-zone');
+        const uploadBtn = document.getElementById('upload-btn');
+        const devUploadBtn = document.getElementById('dev-upload-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const resultSection = document.getElementById('result-section');
+
+        // Login functionality
+        document.getElementById('login-btn').addEventListener('click', async () => {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            
+            if (!email || !password) {
+                updateAuthStatus('Please enter email and password', 'error');
+                return;
+            }
+
+            try {
+                updateAuthStatus('Logging in...', 'info');
+                
+                const response = await fetch('/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.access_token) {
+                    jwtToken = result.access_token;
+                    userInfo = result.user;
+                    
+                    updateAuthStatus('Login successful!', 'success');
+                    tokenDisplay.textContent = jwtToken;
+                    userInfoDisplay.textContent = `${userInfo.firstname} ${userInfo.lastname} (${userInfo.role})`;
+                    tokenSection.classList.remove('hidden');
+                    uploadSection.classList.remove('hidden');
+                } else {
+                    updateAuthStatus(`Login failed: ${result.message || 'Unknown error'}`, 'error');
+                    displayResult(result);
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                updateAuthStatus(`Login error: ${error.message}`, 'error');
+            }
+        });
+
+        // File selection
+        document.getElementById('select-file-btn').addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                handleFileSelection(file);
+            }
+        });
+
+        // Drag and drop functionality
+        fileDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            fileDropZone.classList.add('dragover');
+        });
+
+        fileDropZone.addEventListener('dragleave', () => {
+            fileDropZone.classList.remove('dragover');
+        });
+
+        fileDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            fileDropZone.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFileSelection(files[0]);
+            }
+        });
+
+        function handleFileSelection(file) {
+            selectedFile = file;
+            
+            // Show file preview
+            filePreview.innerHTML = '';
+            
+            if (file.type.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.className = 'preview-image';
+                filePreview.appendChild(img);
+            }
+            
+            const fileInfo = document.createElement('div');
+            fileInfo.className = 'file-info';
+            fileInfo.innerHTML = `
+                <strong>Selected:</strong> ${file.name}<br>
+                <strong>Size:</strong> ${(file.size / 1024 / 1024).toFixed(2)} MB<br>
+                <strong>Type:</strong> ${file.type}
+            `;
+            filePreview.appendChild(fileInfo);
+            
+            uploadBtn.disabled = false;
+            devUploadBtn.disabled = false;
+            updateUploadStatus('File selected, ready to upload', 'info');
+        }
+
+        // Authenticated upload
+        uploadBtn.addEventListener('click', async () => {
+            if (!selectedFile) {
+                updateUploadStatus('Please select a file first', 'error');
+                return;
+            }
+
+            if (!jwtToken) {
+                updateUploadStatus('Please login first to get a JWT token', 'error');
+                return;
+            }
+
+            try {
+                uploadBtn.textContent = 'Uploading...';
+                uploadBtn.disabled = true;
+                updateUploadStatus('Uploading file with authentication...', 'info');
+
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+                formData.append('conversationId', document.getElementById('conversation-id').value || 'test-conversation-id');
+                formData.append('content', document.getElementById('message-content').value || '');
+
+                const response = await fetch('/chat/messages/with-file', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'Authorization': `Bearer ${jwtToken}`
+                    }
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    updateUploadStatus('Authenticated upload successful!', 'success');
+                    displayResult({
+                        success: true,
+                        message: 'File uploaded successfully with authentication',
+                        data: result
+                    });
+                } else {
+                    updateUploadStatus(`Authenticated upload failed: ${result.message || 'Unknown error'}`, 'error');
+                    displayResult({
+                        success: false,
+                        error: result,
+                        status: response.status
+                    });
+                }
+            } catch (error) {
+                console.error('Upload error:', error);
+                updateUploadStatus(`Upload error: ${error.message}`, 'error');
+                displayResult({ error: error.message, stack: error.stack });
+            } finally {
+                uploadBtn.textContent = 'Upload File with Authentication';
+                uploadBtn.disabled = false;
+            }
+        });
+
+        // Development upload (no auth)
+        devUploadBtn.addEventListener('click', async () => {
+            if (!selectedFile) {
+                updateUploadStatus('Please select a file first', 'error');
+                return;
+            }
+
+            try {
+                devUploadBtn.textContent = 'Uploading...';
+                devUploadBtn.disabled = true;
+                updateUploadStatus('Uploading file via development endpoint...', 'info');
+
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+
+                const response = await fetch('/chat/dev/messages/with-file', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    updateUploadStatus('Development upload successful!', 'success');
+                    displayResult(result);
+                } else {
+                    updateUploadStatus(`Development upload failed: ${result.message || 'Unknown error'}`, 'error');
+                    displayResult(result);
+                }
+            } catch (error) {
+                console.error('Upload error:', error);
+                updateUploadStatus(`Upload error: ${error.message}`, 'error');
+                displayResult({ error: error.message, stack: error.stack });
+            } finally {
+                devUploadBtn.textContent = 'Upload via Dev Endpoint (No Auth)';
+                devUploadBtn.disabled = false;
+            }
+        });
+
+        // Clear selection
+        clearBtn.addEventListener('click', () => {
+            selectedFile = null;
+            fileInput.value = '';
+            filePreview.innerHTML = '';
+            uploadBtn.disabled = true;
+            devUploadBtn.disabled = true;
+            resultSection.innerHTML = '';
+            document.getElementById('conversation-id').value = '';
+            document.getElementById('message-content').value = '';
+            updateUploadStatus('Ready to test file upload', 'info');
+        });
+
+        function updateAuthStatus(message, type) {
+            authStatus.textContent = message;
+            authStatus.className = `status ${type}`;
+        }
+
+        function updateUploadStatus(message, type) {
+            uploadStatus.textContent = message;
+            uploadStatus.className = `status ${type}`;
+        }
+
+        function displayResult(result) {
+            resultSection.innerHTML = `
+                <div class="result">
+                    <h3>Result:</h3>
+                    <pre>${JSON.stringify(result, null, 2)}</pre>
+                    ${result.success && result.data && result.data.filePath ? `
+                        <div style="margin-top: 15px;">
+                            <strong>CDN URL:</strong> 
+                            <a href="${result.data.filePath}" target="_blank">${result.data.filePath}</a>
+                        </div>
+                    ` : ''}
+                    ${result.data && result.data.filePath ? `
+                        <div style="margin-top: 15px;">
+                            <strong>File URL:</strong> 
+                            <a href="${result.data.filePath}" target="_blank">${result.data.filePath}</a>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>

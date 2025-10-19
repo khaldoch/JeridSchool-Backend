@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Captcha Verification Test</title>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .container {
+            border: 1px solid #ddd;
+            padding: 20px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .captcha-container {
+            margin: 20px 0;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .error {
+            color: red;
+            margin-top: 10px;
+        }
+        .success {
+            color: green;
+            margin-top: 10px;
+        }
+        pre {
+            background-color: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            overflow: auto;
+            max-height: 300px;
+        }
+        .status {
+            font-weight: bold;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Captcha Verification Test</h1>
+
+    <div class="container">
+        <h2>Auth Endpoint Test</h2>
+        <p>This tests the <code>/auth/verify-captcha</code> endpoint.</p>
+
+        <div class="captcha-container">
+            <div class="cf-turnstile"
+                 data-sitekey="0x4AAAAAABd-mE5vPUgrVDgc"
+                 data-callback="onAuthCaptchaSuccess"></div>
+            <div id="authCaptchaStatus" class="status"></div>
+        </div>
+
+        <button id="verifyAuthButton" disabled>Verify with Auth Endpoint</button>
+        <div id="authResult"></div>
+    </div>
+
+    <div class="container">
+        <h2>B2C Client Endpoint Test</h2>
+        <p>This tests the <code>/b2c-client/verify-captcha</code> endpoint.</p>
+
+        <div class="captcha-container">
+            <div class="cf-turnstile"
+                 data-sitekey="0x4AAAAAABd-mE5vPUgrVDgc"
+                 data-callback="onB2CCaptchaSuccess"></div>
+            <div id="b2cCaptchaStatus" class="status"></div>
+        </div>
+
+        <button id="verifyB2CButton" disabled>Verify with B2C Endpoint</button>
+        <div id="b2cResult"></div>
+    </div>
+
+    <script>
+        let authCaptchaToken = '';
+        let b2cCaptchaToken = '';
+
+        function onAuthCaptchaSuccess(token) {
+            authCaptchaToken = token;
+            document.getElementById('authCaptchaStatus').textContent = 'Captcha completed ✓';
+            document.getElementById('authCaptchaStatus').className = 'status success';
+            document.getElementById('verifyAuthButton').disabled = false;
+        }
+
+        function onB2CCaptchaSuccess(token) {
+            b2cCaptchaToken = token;
+            document.getElementById('b2cCaptchaStatus').textContent = 'Captcha completed ✓';
+            document.getElementById('b2cCaptchaStatus').className = 'status success';
+            document.getElementById('verifyB2CButton').disabled = false;
+        }
+
+        document.getElementById('verifyAuthButton').addEventListener('click', async function() {
+            if (!authCaptchaToken) {
+                document.getElementById('authResult').innerHTML = '<p class="error">Please complete the captcha</p>';
+                return;
+            }
+
+            try {
+                document.getElementById('authResult').innerHTML = '<p>Verifying token...</p>';
+
+                const response = await fetch('/auth/verify-captcha', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ token: authCaptchaToken })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('authResult').innerHTML =
+                        `<p class="success">Success: ${data.message}</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                } else {
+                    document.getElementById('authResult').innerHTML =
+                        `<p class="error">Error: ${data.message}</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                    // Reset the captcha
+                    turnstile.reset();
+                    document.getElementById('authCaptchaStatus').textContent = '';
+                    document.getElementById('authCaptchaStatus').className = 'status';
+                    document.getElementById('verifyAuthButton').disabled = true;
+                }
+            } catch (error) {
+                document.getElementById('authResult').innerHTML =
+                    `<p class="error">Error: ${error.message}</p>`;
+            }
+        });
+
+        document.getElementById('verifyB2CButton').addEventListener('click', async function() {
+            if (!b2cCaptchaToken) {
+                document.getElementById('b2cResult').innerHTML = '<p class="error">Please complete the captcha</p>';
+                return;
+            }
+
+            try {
+                document.getElementById('b2cResult').innerHTML = '<p>Verifying token...</p>';
+
+                const response = await fetch('/b2c-client/verify-captcha', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ token: b2cCaptchaToken })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('b2cResult').innerHTML =
+                        `<p class="success">Success: ${data.message}</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                } else {
+                    document.getElementById('b2cResult').innerHTML =
+                        `<p class="error">Error: ${data.message}</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                    // Reset the captcha
+                    turnstile.reset();
+                    document.getElementById('b2cCaptchaStatus').textContent = '';
+                    document.getElementById('b2cCaptchaStatus').className = 'status';
+                    document.getElementById('verifyB2CButton').disabled = true;
+                }
+            } catch (error) {
+                document.getElementById('b2cResult').innerHTML =
+                    `<p class="error">Error: ${error.message}</p>`;
+            }
+        });
+    </script>
+</body>
+</html>

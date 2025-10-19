@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat File Upload Test</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .chat-container {
+            border: 1px solid #ddd;
+            height: 400px;
+            overflow-y: auto;
+            padding: 10px;
+            margin-bottom: 20px;
+            background-color: #f9f9f9;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 8px;
+            border-radius: 5px;
+        }
+        .message.sent {
+            background-color: #007bff;
+            color: white;
+            text-align: right;
+        }
+        .message.received {
+            background-color: #e9ecef;
+            color: black;
+        }
+        .file-message {
+            border: 1px solid #ccc;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 5px;
+        }
+        .file-info {
+            font-size: 0.9em;
+            color: #666;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        input, button, select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        input[type="text"] {
+            flex: 1;
+        }
+        .file-upload-section {
+            border: 2px dashed #ddd;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        .file-upload-section.dragover {
+            border-color: #007bff;
+            background-color: #f0f8ff;
+        }
+        .preview-image {
+            max-width: 200px;
+            max-height: 200px;
+            margin: 10px;
+            border-radius: 5px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+    </style>
+</head>
+<body>
+    <h1>Chat File Upload Test</h1>
+    
+    <div class="status" id="connection-status">Connecting...</div>
+    
+    <!-- Login Section -->
+    <div id="login-section">
+        <h3>Login</h3>
+        <div class="input-group">
+            <input type="text" id="user-id" placeholder="Enter User ID" />
+            <select id="user-role">
+                <option value="Teacher">Teacher</option>
+                <option value="Student">Student</option>
+                <option value="Admin">Admin</option>
+            </select>
+            <button id="login-btn">Login</button>
+        </div>
+    </div>
+
+    <!-- Chat Section -->
+    <div id="chat-section" style="display: none;">
+        <h3>Chat with File Upload</h3>
+        
+        <div class="input-group">
+            <input type="text" id="conversation-id" placeholder="Enter Conversation ID" />
+            <button id="join-conversation-btn">Join Conversation</button>
+        </div>
+
+        <div class="chat-container" id="messages"></div>
+
+        <!-- File Upload Section -->
+        <div class="file-upload-section" id="file-drop-zone">
+            <p>Drag and drop files here or click to select</p>
+            <input type="file" id="file-input" style="display: none;" accept="image/*,.pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx" />
+            <button id="select-file-btn">Select File</button>
+            <div id="file-preview"></div>
+        </div>
+
+        <!-- Message Input -->
+        <div class="input-group">
+            <input type="text" id="message-input" placeholder="Type your message..." />
+            <button id="send-message-btn">Send Message</button>
+            <button id="send-file-btn" disabled>Send File</button>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let currentUserId;
+        let currentConversationId;
+        let selectedFile = null;
+
+        // DOM elements
+        const connectionStatus = document.getElementById('connection-status');
+        const loginSection = document.getElementById('login-section');
+        const chatSection = document.getElementById('chat-section');
+        const messagesContainer = document.getElementById('messages');
+        const fileInput = document.getElementById('file-input');
+        const filePreview = document.getElementById('file-preview');
+        const fileDropZone = document.getElementById('file-drop-zone');
+        const sendFileBtn = document.getElementById('send-file-btn');
+
+        // Login functionality
+        document.getElementById('login-btn').addEventListener('click', () => {
+            const userId = document.getElementById('user-id').value;
+            const userRole = document.getElementById('user-role').value;
+            
+            if (!userId) {
+                alert('Please enter a User ID');
+                return;
+            }
+
+            currentUserId = userId;
+            
+            // Initialize socket connection
+            socket = io('/', {
+                auth: {
+                    token: 'dummy-token', // In real app, use actual JWT token
+                    userData: {
+                        userId: userId,
+                        role: userRole
+                    }
+                }
+            });
+
+            setupSocketListeners();
+            
+            loginSection.style.display = 'none';
+            chatSection.style.display = 'block';
+        });
+
+        // Socket event listeners
+        function setupSocketListeners() {
+            socket.on('connect', () => {
+                connectionStatus.textContent = 'Connected';
+                connectionStatus.className = 'status success';
+            });
+
+            socket.on('disconnect', () => {
+                connectionStatus.textContent = 'Disconnected';
+                connectionStatus.className = 'status error';
+            });
+
+            socket.on('connected', (data) => {
+                console.log('Socket connected for user:', data.userId);
+            });
+
+            socket.on('conversationJoined', (data) => {
+                console.log('Joined conversation:', data.conversation);
+                displayMessages(data.conversation.messages || []);
+            });
+
+            socket.on('newMessage', (message) => {
+                console.log('New message received:', message);
+                displayMessage(message);
+            });
+
+            socket.on('error', (error) => {
+                console.error('Socket error:', error);
+                connectionStatus.textContent = `Error: ${error.message}`;
+                connectionStatus.className = 'status error';
+            });
+        }
+
+        // Join conversation
+        document.getElementById('join-conversation-btn').addEventListener('click', () => {
+            const conversationId = document.getElementById('conversation-id').value;
+            if (!conversationId) {
+                alert('Please enter a Conversation ID');
+                return;
+            }
+
+            currentConversationId = conversationId;
+            socket.emit('joinConversation', { conversationId });
+        });
+
+        // File handling
+        document.getElementById('select-file-btn').addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                handleFileSelection(file);
+            }
+        });
+
+        // Drag and drop functionality
+        fileDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            fileDropZone.classList.add('dragover');
+        });
+
+        fileDropZone.addEventListener('dragleave', () => {
+            fileDropZone.classList.remove('dragover');
+        });
+
+        fileDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            fileDropZone.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFileSelection(files[0]);
+            }
+        });
+
+        function handleFileSelection(file) {
+            selectedFile = file;
+            
+            // Show file preview
+            filePreview.innerHTML = '';
+            
+            if (file.type.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.className = 'preview-image';
+                filePreview.appendChild(img);
+            }
+            
+            const fileInfo = document.createElement('div');
+            fileInfo.className = 'file-info';
+            fileInfo.textContent = `Selected: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+            filePreview.appendChild(fileInfo);
+            
+            sendFileBtn.disabled = false;
+        }
+
+        // Send message
+        document.getElementById('send-message-btn').addEventListener('click', () => {
+            const messageInput = document.getElementById('message-input');
+            const content = messageInput.value.trim();
+            
+            if (!content) {
+                alert('Please enter a message');
+                return;
+            }
+
+            if (!currentConversationId) {
+                alert('Please join a conversation first');
+                return;
+            }
+
+            socket.emit('sendMessage', {
+                userId: currentUserId,
+                content: content,
+                conversationId: currentConversationId,
+                messageType: 'text'
+            });
+
+            messageInput.value = '';
+        });
+
+        // Send file
+        sendFileBtn.addEventListener('click', async () => {
+            if (!selectedFile) {
+                alert('Please select a file first');
+                return;
+            }
+
+            if (!currentConversationId) {
+                alert('Please join a conversation first');
+                return;
+            }
+
+            try {
+                // Show uploading status
+                sendFileBtn.textContent = 'Uploading...';
+                sendFileBtn.disabled = true;
+
+                // Upload file via HTTP API to your backend (which will upload to CDN)
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+                formData.append('conversationId', currentConversationId);
+                formData.append('content', document.getElementById('message-input').value || '');
+
+                const response = await fetch('/chat/messages/with-file', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'Authorization': 'Bearer dummy-token' // In real app, use actual JWT token
+                    }
+                });
+
+                if (response.ok) {
+                    const message = await response.json();
+                    console.log('File uploaded successfully to CDN:', message);
+                    
+                    // Clear file selection
+                    selectedFile = null;
+                    filePreview.innerHTML = '';
+                    sendFileBtn.textContent = 'Send File';
+                    sendFileBtn.disabled = true;
+                    fileInput.value = '';
+                    document.getElementById('message-input').value = '';
+                    
+                    // The message will be received via WebSocket
+                } else {
+                    const errorText = await response.text();
+                    console.error('File upload failed:', errorText);
+                    alert('File upload failed: ' + errorText);
+                    sendFileBtn.textContent = 'Send File';
+                    sendFileBtn.disabled = false;
+                }
+            } catch (error) {
+                console.error('Error uploading file:', error);
+                alert('Error uploading file: ' + error.message);
+                sendFileBtn.textContent = 'Send File';
+                sendFileBtn.disabled = false;
+            }
+        });
+
+        // Display functions
+        function displayMessages(messages) {
+            messagesContainer.innerHTML = '';
+            messages.forEach(displayMessage);
+        }
+
+        function displayMessage(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${message.senderId === currentUserId ? 'sent' : 'received'}`;
+            
+            let content = '';
+            
+            if (message.messageType === 'file' || message.messageType === 'image') {
+                content += `<div class="file-message">`;
+                
+                if (message.messageType === 'image' && message.filePath) {
+                    content += `<img src="${message.filePath}" alt="${message.fileName}" style="max-width: 200px; max-height: 200px; border-radius: 5px;" />`;
+                }
+                
+                content += `<div class="file-info">`;
+                content += `<strong>📎 ${message.fileName}</strong><br>`;
+                content += `Size: ${(message.fileSize / 1024 / 1024).toFixed(2)} MB<br>`;
+                content += `Type: ${message.mimeType}`;
+                
+                if (message.filePath) {
+                    content += `<br><a href="${message.filePath}" target="_blank" download="${message.fileName}">Download</a>`;
+                }
+                
+                content += `</div>`;
+                content += `</div>`;
+            }
+            
+            if (message.content) {
+                content += `<div>${message.content}</div>`;
+            }
+            
+            content += `<small>${new Date(message.createdAt).toLocaleTimeString()}</small>`;
+            
+            messageDiv.innerHTML = content;
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // Enter key support
+        document.getElementById('message-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                document.getElementById('send-message-btn').click();
+            }
+        });
+    </script>
+</body>
+</html>

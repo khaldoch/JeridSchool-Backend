@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard WebSocket Example</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .card {
+      background: #f9f9f9;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    h1, h2, h3 {
+      color: #333;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 15px;
+    }
+    .stat-card {
+      background: white;
+      padding: 15px;
+      border-radius: 6px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .stat-value {
+      font-size: 24px;
+      font-weight: bold;
+      color: #2c3e50;
+    }
+    .stat-label {
+      font-size: 14px;
+      color: #7f8c8d;
+    }
+    .activity-list {
+      list-style: none;
+      padding: 0;
+    }
+    .activity-item {
+      padding: 10px 0;
+      border-bottom: 1px solid #eee;
+    }
+    .activity-time {
+      font-size: 12px;
+      color: #7f8c8d;
+    }
+    .connection-status {
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 14px;
+      display: inline-block;
+      margin-bottom: 10px;
+    }
+    .connected {
+      background: #d4edda;
+      color: #155724;
+    }
+    .disconnected {
+      background: #f8d7da;
+      color: #721c24;
+    }
+    .login-form {
+      margin-bottom: 20px;
+    }
+    input, button {
+      padding: 8px 12px;
+      margin-right: 10px;
+      border-radius: 4px;
+      border: 1px solid #ddd;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #45a049;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Dashboard WebSocket Example</h1>
+      
+      <div id="connection-status" class="connection-status disconnected">Disconnected</div>
+      
+      <div class="login-form">
+        <input type="text" id="token-input" placeholder="Enter JWT token">
+        <button id="connect-btn">Connect</button>
+        <button id="disconnect-btn" disabled>Disconnect</button>
+      </div>
+      
+      <h2>Statistics</h2>
+      <div id="stats-container" class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-value" id="students-total">-</div>
+          <div class="stat-label">Students</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="teachers-total">-</div>
+          <div class="stat-label">Teachers</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="parents-total">-</div>
+          <div class="stat-label">Parents</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="classes-total">-</div>
+          <div class="stat-label">Classes</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="attendance-rate">-</div>
+          <div class="stat-label">Attendance Rate</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="card">
+      <h2>Recent Activities</h2>
+      <ul id="activities-list" class="activity-list">
+        <li class="activity-item">Connect to see recent activities</li>
+      </ul>
+    </div>
+    
+    <div class="card" id="system-health-card" style="display: none;">
+      <h2>System Health</h2>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-value" id="storage-used">-</div>
+          <div class="stat-label">Storage Used</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="records-total">-</div>
+          <div class="stat-label">Total Records</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="response-time">-</div>
+          <div class="stat-label">Response Time</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="card">
+      <h2>WebSocket Events</h2>
+      <ul id="events-list" class="activity-list">
+        <li class="activity-item">No events yet</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Socket.IO Client -->
+  <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+  
+  <script>
+    // DOM Elements
+    const connectionStatus = document.getElementById('connection-status');
+    const tokenInput = document.getElementById('token-input');
+    const connectBtn = document.getElementById('connect-btn');
+    const disconnectBtn = document.getElementById('disconnect-btn');
+    const activitiesList = document.getElementById('activities-list');
+    const eventsList = document.getElementById('events-list');
+    const systemHealthCard = document.getElementById('system-health-card');
+    
+    // Stats elements
+    const studentsTotal = document.getElementById('students-total');
+    const teachersTotal = document.getElementById('teachers-total');
+    const parentsTotal = document.getElementById('parents-total');
+    const classesTotal = document.getElementById('classes-total');
+    const attendanceRate = document.getElementById('attendance-rate');
+    
+    // System health elements
+    const storageUsed = document.getElementById('storage-used');
+    const recordsTotal = document.getElementById('records-total');
+    const responseTime = document.getElementById('response-time');
+    
+    // Socket connection
+    let socket = null;
+    
+    // Connect to WebSocket
+    connectBtn.addEventListener('click', () => {
+      const token = tokenInput.value.trim();
+      
+      if (!token) {
+        alert('Please enter a JWT token');
+        return;
+      }
+      
+      // Get user data from token (simplified - in a real app, you'd decode the token)
+      const userData = { userId: 'user-from-token', role: 'ADMIN' };
+      
+      // Connect to WebSocket
+      socket = io('http://localhost:3000/dashboard', {
+        transports: ['websocket'],
+        auth: {
+          token: token,
+          userData: userData
+        }
+      });
+      
+      // Connection events
+      socket.on('connect', () => {
+        connectionStatus.textContent = 'Connected';
+        connectionStatus.classList.remove('disconnected');
+        connectionStatus.classList.add('connected');
+        
+        connectBtn.disabled = true;
+        disconnectBtn.disabled = false;
+        
+        // Subscribe to dashboard updates
+        socket.emit('subscribeToDashboard');
+        
+        // Log event
+        addEvent('Connected to dashboard WebSocket');
+      });
+      
+      socket.on('disconnect', () => {
+        connectionStatus.textContent = 'Disconnected';
+        connectionStatus.classList.remove('connected');
+        connectionStatus.classList.add('disconnected');
+        
+        connectBtn.disabled = false;
+        disconnectBtn.disabled = true;
+        
+        // Log event
+        addEvent('Disconnected from dashboard WebSocket');
+      });
+      
+      socket.on('error', (error) => {
+        console.error('WebSocket error:', error);
+        addEvent(`Error: ${error.message || 'Unknown error'}`);
+      });
+      
+      // Dashboard data events
+      socket.on('dashboardData', (data) => {
+        console.log('Received dashboard data:', data);
+        addEvent('Received initial dashboard data');
+        
+        // Update stats
+        updateStats(data.stats);
+        
+        // Update activities
+        updateActivities(data.activities);
+      });
+      
+      socket.on('statsUpdate', (stats) => {
+        console.log('Received stats update:', stats);
+        addEvent('Received stats update');
+        
+        // Update stats
+        updateStats(stats);
+      });
+      
+      socket.on('activityUpdate', (activity) => {
+        console.log('Received activity update:', activity);
+        addEvent(`New activity: ${activity.type} ${activity.action}`);
+        
+        // Add to activities list
+        prependActivity(activity);
+      });
+      
+      socket.on('systemHealthData', (healthData) => {
+        console.log('Received system health data:', healthData);
+        addEvent('Received system health data');
+        
+        // Show system health card
+        systemHealthCard.style.display = 'block';
+        
+        // Update system health
+        updateSystemHealth(healthData);
+      });
+      
+      socket.on('systemHealthUpdate', (healthData) => {
+        console.log('Received system health update:', healthData);
+        addEvent('Received system health update');
+        
+        // Update system health
+        updateSystemHealth(healthData);
+      });
+    });
+    
+    // Disconnect from WebSocket
+    disconnectBtn.addEventListener('click', () => {
+      if (socket) {
+        socket.disconnect();
+        socket = null;
+      }
+    });
+    
+    // Update stats display
+    function updateStats(stats) {
+      if (!stats) return;
+      
+      studentsTotal.textContent = stats.students?.total || '-';
+      teachersTotal.textContent = stats.teachers?.total || '-';
+      parentsTotal.textContent = stats.parents?.total || '-';
+      classesTotal.textContent = stats.classes?.total || '-';
+      attendanceRate.textContent = `${stats.attendance?.rate || '-'}%`;
+    }
+    
+    // Update activities list
+    function updateActivities(activities) {
+      if (!activities || !activities.length) {
+        activitiesList.innerHTML = '<li class="activity-item">No recent activities</li>';
+        return;
+      }
+      
+      activitiesList.innerHTML = '';
+      activities.forEach(activity => {
+        prependActivity(activity);
+      });
+    }
+    
+    // Add a new activity to the top of the list
+    function prependActivity(activity) {
+      const li = document.createElement('li');
+      li.className = 'activity-item';
+      
+      const time = new Date(activity.timestamp).toLocaleString();
+      
+      li.innerHTML = `
+        <div><strong>${activity.type}</strong> was ${activity.action}d: ${activity.entityName}</div>
+        <div>${activity.details || ''}</div>
+        <div class="activity-time">By ${activity.performedBy.name} at ${time}</div>
+      `;
+      
+      if (activitiesList.firstChild) {
+        activitiesList.insertBefore(li, activitiesList.firstChild);
+      } else {
+        activitiesList.appendChild(li);
+      }
+    }
+    
+    // Update system health display
+    function updateSystemHealth(health) {
+      if (!health) return;
+      
+      storageUsed.textContent = `${health.storage?.used || '-'}/${health.storage?.total || '-'} ${health.storage?.unit || ''}`;
+      recordsTotal.textContent = health.records?.total || '-';
+      responseTime.textContent = `${health.performance?.responseTime || '-'} ${health.performance?.unit || ''}`;
+    }
+    
+    // Add event to events list
+    function addEvent(message) {
+      const li = document.createElement('li');
+      li.className = 'activity-item';
+      
+      const time = new Date().toLocaleTimeString();
+      li.textContent = `[${time}] ${message}`;
+      
+      if (eventsList.innerHTML === '<li class="activity-item">No events yet</li>') {
+        eventsList.innerHTML = '';
+      }
+      
+      if (eventsList.childElementCount > 20) {
+        eventsList.removeChild(eventsList.lastChild);
+      }
+      
+      eventsList.insertBefore(li, eventsList.firstChild);
+    }
+  </script>
+</body>
+</html>

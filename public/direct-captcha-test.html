@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Direct Captcha Test</title>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2 {
+            color: #333;
+        }
+        .container {
+            border: 1px solid #ddd;
+            padding: 20px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        pre {
+            background-color: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            overflow: auto;
+            max-height: 400px;
+            white-space: pre-wrap;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+        .success {
+            color: green;
+            font-weight: bold;
+        }
+        .error {
+            color: red;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h1>Direct Captcha Test</h1>
+    <p>This page tests the Cloudflare Turnstile captcha directly with the secret key.</p>
+
+    <div class="container">
+        <h2>Step 1: Generate Captcha Token</h2>
+        <div class="cf-turnstile"
+             data-sitekey="0x4AAAAAABd-mE5vPUgrVDgc"
+             data-callback="onCaptchaSuccess"></div>
+        <div id="tokenStatus"></div>
+        <div id="tokenValue" style="margin-top: 10px; word-break: break-all;"></div>
+    </div>
+
+    <div class="container">
+        <h2>Step 2: Verify Token Directly with Cloudflare</h2>
+        <p>This bypasses your backend and tests directly with Cloudflare's API.</p>
+        <button id="verifyDirectButton" disabled>Verify Directly with Cloudflare</button>
+        <div id="directResult"></div>
+    </div>
+
+    <div class="container">
+        <h2>Step 3: Verify Token with Your Backend</h2>
+        <button id="verifyBackendButton" disabled>Verify with Backend</button>
+        <div id="backendResult"></div>
+    </div>
+
+    <div class="container">
+        <h2>Environment Information</h2>
+        <pre id="envInfo"></pre>
+    </div>
+
+    <script>
+        let captchaToken = '';
+
+        // Display environment info
+        document.getElementById('envInfo').textContent = JSON.stringify({
+            userAgent: navigator.userAgent,
+            language: navigator.language,
+            platform: navigator.platform,
+            vendor: navigator.vendor,
+            siteKey: '0x4AAAAAABd-mE5vPUgrVDgc',
+            secretKeyPrefix: '0x4AAAAAABd-m' // Just showing the prefix for security
+        }, null, 2);
+
+        function onCaptchaSuccess(token) {
+            captchaToken = token;
+            document.getElementById('tokenStatus').innerHTML = '<p class="success">Captcha token generated successfully!</p>';
+            document.getElementById('tokenValue').textContent = token;
+            document.getElementById('verifyDirectButton').disabled = false;
+            document.getElementById('verifyBackendButton').disabled = false;
+        }
+
+        document.getElementById('verifyDirectButton').addEventListener('click', async () => {
+            if (!captchaToken) {
+                document.getElementById('directResult').innerHTML = '<p class="error">No token available</p>';
+                return;
+            }
+
+            try {
+                document.getElementById('directResult').innerHTML = '<p>Verifying token directly with Cloudflare...</p>';
+
+                // Send as JSON instead of form data
+                const response = await fetch('/direct-verify-proxy', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ token: captchaToken })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('directResult').innerHTML =
+                        `<p class="success">Verification successful!</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                } else {
+                    document.getElementById('directResult').innerHTML =
+                        `<p class="error">Verification failed!</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                }
+            } catch (error) {
+                document.getElementById('directResult').innerHTML =
+                    `<p class="error">Error: ${error.message}</p>`;
+            }
+        });
+
+        document.getElementById('verifyBackendButton').addEventListener('click', async () => {
+            if (!captchaToken) {
+                document.getElementById('backendResult').innerHTML = '<p class="error">No token available</p>';
+                return;
+            }
+
+            try {
+                document.getElementById('backendResult').innerHTML = '<p>Verifying token with backend...</p>';
+
+                const response = await fetch('/auth/verify-captcha', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ token: captchaToken })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('backendResult').innerHTML =
+                        `<p class="success">Verification successful!</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                } else {
+                    document.getElementById('backendResult').innerHTML =
+                        `<p class="error">Verification failed!</p>
+                         <pre>${JSON.stringify(data, null, 2)}</pre>`;
+                }
+            } catch (error) {
+                document.getElementById('backendResult').innerHTML =
+                    `<p class="error">Error: ${error.message}</p>`;
+            }
+        });
+    </script>
+</body>
+</html>

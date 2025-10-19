@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:latest
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: jerid_admin
+      POSTGRES_PASSWORD: jerid_password
+      POSTGRES_DB: jerid_school_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - jeridschool_network
+    restart: unless-stopped
+
+ 
+  nestapp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nestapp
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+    networks:
+      - jeridschool_network
+    depends_on:
+      - db
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+
+networks:
+  jeridschool_network:
+    name: jeridschool_network
+    external: true 

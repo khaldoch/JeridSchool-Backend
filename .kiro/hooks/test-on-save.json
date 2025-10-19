@@ -1,0 +1,19 @@
+{
+  "name": "Run Tests on Save",
+  "description": "Automatically run relevant tests when code files are saved",
+  "trigger": {
+    "type": "file_save",
+    "patterns": ["src/**/*.ts", "test/**/*.ts"]
+  },
+  "conditions": {
+    "exclude_patterns": ["*.spec.ts", "*.test.ts"]
+  },
+  "actions": [
+    {
+      "type": "agent_execution",
+      "prompt": "A code file was just saved. Run the most relevant tests for this change with user approval first. Focus on:\n1. Unit tests for the modified module\n2. Integration tests if service files changed\n3. Security tests if auth-related files changed\n\nPresent the test plan and wait for approval before executing.",
+      "auto_approve": false
+    }
+  ],
+  "enabled": true
+}

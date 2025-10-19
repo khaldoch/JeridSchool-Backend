@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Captcha Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            border: 1px solid #ccc;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        h1 {
+            color: #333;
+        }
+        h2 {
+            color: #555;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        pre {
+            background-color: #f5f5f5;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        .error {
+            color: red;
+        }
+        .success {
+            color: green;
+        }
+    </style>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</head>
+<body>
+    <h1>Simple Captcha Test</h1>
+    
+    <div class="container">
+        <h2>Environment Information</h2>
+        <p>Site Key: <code>0x4AAAAAABd-mE5vPUgrVDgc</code></p>
+        <p>Secret Key: <code>0x4AAAAAABd-mFgQUv2RLdMjG_szYKVosxg</code></p>
+    </div>
+    
+    <div class="container">
+        <h2>Captcha Widget</h2>
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAABd-mE5vPUgrVDgc" data-callback="onCaptchaSuccess"></div>
+        <div id="token-result"></div>
+    </div>
+    
+    <div class="container">
+        <h2>Verify with Backend</h2>
+        <button id="verify-button" onclick="verifyToken()" disabled>Verify with Backend</button>
+        <div id="verify-result"></div>
+    </div>
+    
+    <script>
+        let captchaToken = null;
+        
+        function onCaptchaSuccess(token) {
+            captchaToken = token;
+            document.getElementById('token-result').innerHTML = `
+                <p class="success">Captcha completed!</p>
+                <p>Token: ${token.substring(0, 20)}...</p>
+            `;
+            document.getElementById('verify-button').disabled = false;
+        }
+        
+        async function verifyToken() {
+            if (!captchaToken) {
+                document.getElementById('verify-result').innerHTML = `
+                    <p class="error">No captcha token available. Please complete the captcha first.</p>
+                `;
+                return;
+            }
+            
+            try {
+                document.getElementById('verify-result').innerHTML = `
+                    <p>Verifying token...</p>
+                `;
+                
+                const response = await fetch('/auth/verify-captcha', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ token: captchaToken }),
+                });
+                
+                const data = await response.json();
+                
+                document.getElementById('verify-result').innerHTML = `
+                    <h3>Verification Result:</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                    <p class="${data.success ? 'success' : 'error'}">
+                        ${data.success ? 'Verification successful!' : 'Verification failed!'}
+                    </p>
+                `;
+            } catch (error) {
+                document.getElementById('verify-result').innerHTML = `
+                    <p class="error">Error verifying token: ${error.message}</p>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>

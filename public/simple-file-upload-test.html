@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple File Upload Test (No Auth)</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .upload-section {
+            border: 2px dashed #ddd;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        .upload-section.dragover {
+            border-color: #007bff;
+            background-color: #f0f8ff;
+        }
+        .preview-image {
+            max-width: 200px;
+            max-height: 200px;
+            margin: 10px;
+            border-radius: 5px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .file-info {
+            font-size: 0.9em;
+            color: #666;
+            margin: 10px 0;
+        }
+        .result {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        pre {
+            background-color: #f1f3f4;
+            padding: 10px;
+            border-radius: 3px;
+            overflow-x: auto;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Simple File Upload Test</h1>
+    <p><strong>Note:</strong> This test uses the development endpoint that bypasses authentication.</p>
+    
+    <div class="status info" id="status">Ready to test file upload</div>
+    
+    <!-- File Upload Section -->
+    <div class="upload-section" id="file-drop-zone">
+        <p>Drag and drop files here or click to select</p>
+        <input type="file" id="file-input" style="display: none;" accept="image/*,.pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx" />
+        <button id="select-file-btn">Select File</button>
+        <div id="file-preview"></div>
+    </div>
+
+    <button id="upload-btn" disabled>Upload File to CDN</button>
+    <button id="clear-btn">Clear</button>
+
+    <div id="result-section"></div>
+
+    <script>
+        let selectedFile = null;
+
+        // DOM elements
+        const status = document.getElementById('status');
+        const fileInput = document.getElementById('file-input');
+        const filePreview = document.getElementById('file-preview');
+        const fileDropZone = document.getElementById('file-drop-zone');
+        const uploadBtn = document.getElementById('upload-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const resultSection = document.getElementById('result-section');
+
+        // File selection
+        document.getElementById('select-file-btn').addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                handleFileSelection(file);
+            }
+        });
+
+        // Drag and drop functionality
+        fileDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            fileDropZone.classList.add('dragover');
+        });
+
+        fileDropZone.addEventListener('dragleave', () => {
+            fileDropZone.classList.remove('dragover');
+        });
+
+        fileDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            fileDropZone.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFileSelection(files[0]);
+            }
+        });
+
+        function handleFileSelection(file) {
+            selectedFile = file;
+            
+            // Show file preview
+            filePreview.innerHTML = '';
+            
+            if (file.type.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.className = 'preview-image';
+                filePreview.appendChild(img);
+            }
+            
+            const fileInfo = document.createElement('div');
+            fileInfo.className = 'file-info';
+            fileInfo.innerHTML = `
+                <strong>Selected:</strong> ${file.name}<br>
+                <strong>Size:</strong> ${(file.size / 1024 / 1024).toFixed(2)} MB<br>
+                <strong>Type:</strong> ${file.type}
+            `;
+            filePreview.appendChild(fileInfo);
+            
+            uploadBtn.disabled = false;
+            updateStatus('File selected, ready to upload', 'info');
+        }
+
+        // Upload file
+        uploadBtn.addEventListener('click', async () => {
+            if (!selectedFile) {
+                updateStatus('Please select a file first', 'error');
+                return;
+            }
+
+            try {
+                uploadBtn.textContent = 'Uploading...';
+                uploadBtn.disabled = true;
+                updateStatus('Uploading file to CDN...', 'info');
+
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+
+                const response = await fetch('/chat/dev/messages/with-file', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    updateStatus('File uploaded successfully!', 'success');
+                    displayResult(result);
+                } else {
+                    updateStatus(`Upload failed: ${result.message || 'Unknown error'}`, 'error');
+                    displayResult(result);
+                }
+            } catch (error) {
+                console.error('Upload error:', error);
+                updateStatus(`Upload error: ${error.message}`, 'error');
+                displayResult({ error: error.message, stack: error.stack });
+            } finally {
+                uploadBtn.textContent = 'Upload File to CDN';
+                uploadBtn.disabled = false;
+            }
+        });
+
+        // Clear selection
+        clearBtn.addEventListener('click', () => {
+            selectedFile = null;
+            fileInput.value = '';
+            filePreview.innerHTML = '';
+            uploadBtn.disabled = true;
+            resultSection.innerHTML = '';
+            updateStatus('Ready to test file upload', 'info');
+        });
+
+        function updateStatus(message, type) {
+            status.textContent = message;
+            status.className = `status ${type}`;
+        }
+
+        function displayResult(result) {
+            resultSection.innerHTML = `
+                <div class="result">
+                    <h3>Upload Result:</h3>
+                    <pre>${JSON.stringify(result, null, 2)}</pre>
+                    ${result.success && result.data ? `
+                        <div style="margin-top: 15px;">
+                            <strong>CDN URL:</strong> 
+                            <a href="${result.data.filePath}" target="_blank">${result.data.filePath}</a>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>

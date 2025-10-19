@@ -1,0 +1,16 @@
+{
+  "name": "Production Readiness Check",
+  "description": "Comprehensive test suite for production deployment",
+  "trigger": {
+    "type": "manual",
+    "button_text": "🚀 Production Readiness Check"
+  },
+  "actions": [
+    {
+      "type": "agent_execution",
+      "prompt": "User wants to run the full production readiness test suite. This is the CRITICAL test sequence from the testing plan:\n\n**PHASE 1: Authentication & Security (CRITICAL)**\n- Multi-role login/logout for all 6 user types\n- Password reset functionality\n- JWT token security\n- Role-based permissions\n- SQL injection protection\n- Rate limiting\n\n**PHASE 2: User Management (REVENUE CRITICAL)**\n- Student enrollment process\n- Parent-student linking\n- Teacher-class assignments\n- User data integrity\n- Email uniqueness validation\n\n**PHASE 3: Core Academic Features**\n- Timetable generation and display\n- Class-student enrollment\n- Attendance tracking\n- Grade and subject management\n\n**PHASE 4: System Integration**\n- API endpoints validation\n- Database operations\n- Performance benchmarks\n- Coverage analysis\n\nPresent this comprehensive plan and get approval for each phase. This will take 4-6 hours total.",
+      "auto_approve": false
+    }
+  ],
+  "enabled": true
+}

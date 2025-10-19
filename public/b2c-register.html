@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B2C Client Registration</title>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input, select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .error {
+            color: red;
+            margin-top: 10px;
+        }
+        .success {
+            color: green;
+            margin-top: 10px;
+        }
+        .captcha-container {
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>B2C Client Registration</h1>
+    <form id="registrationForm">
+        <div class="form-group">
+            <label for="firstname">First Name</label>
+            <input type="text" id="firstname" name="firstname" required>
+        </div>
+        <div class="form-group">
+            <label for="lastname">Last Name</label>
+            <input type="text" id="lastname" name="lastname" required>
+        </div>
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" required>
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" required>
+        </div>
+        <div class="form-group">
+            <label for="birthday">Birthday</label>
+            <input type="date" id="birthday" name="birthday" required>
+        </div>
+        <div class="form-group">
+            <label for="gender">Gender</label>
+            <select id="gender" name="gender" required>
+                <option value="">Select Gender</option>
+                <option value="MALE">Male</option>
+                <option value="FEMALE">Female</option>
+                <option value="OTHER">Other</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="phone">Phone</label>
+            <input type="tel" id="phone" name="phone">
+        </div>
+        <div class="form-group">
+            <label for="address">Address</label>
+            <input type="text" id="address" name="address">
+        </div>
+        <div class="form-group">
+            <label for="schoolName">School Name</label>
+            <input type="text" id="schoolName" name="schoolName">
+        </div>
+
+        <div class="captcha-container">
+            <div class="cf-turnstile" data-sitekey="0x4AAAAAABd-mE5vPUgrVDgc" data-callback="onCaptchaSuccess"></div>
+            <div id="captchaStatus" style="margin-top: 5px; font-weight: bold;"></div>
+        </div>
+
+        <button type="submit">Register</button>
+
+        <div id="message"></div>
+    </form>
+
+    <div style="margin-top: 30px; border-top: 1px solid #ddd; padding-top: 20px;">
+        <h2>Captcha Debug Tools</h2>
+        <div style="margin-bottom: 15px;">
+            <label for="debugToken">Captcha Token:</label>
+            <textarea id="debugToken" style="width: 100%; height: 60px; margin-top: 5px;"></textarea>
+        </div>
+        <button onclick="verifyCaptcha()" style="background-color: #007bff;">Verify Token</button>
+        <div id="debugResult" style="margin-top: 15px; padding: 10px; background-color: #f5f5f5; border-radius: 4px; max-height: 300px; overflow: auto;"></div>
+    </div>
+
+    <script>
+        let captchaToken = '';
+
+        function onCaptchaSuccess(token) {
+            captchaToken = token;
+            console.log('Captcha token received:', token.substring(0, 10) + '...');
+            document.getElementById('captchaStatus').textContent = 'Captcha completed ✓';
+            document.getElementById('captchaStatus').style.color = 'green';
+            document.getElementById('debugToken').value = token;
+        }
+
+        async function verifyCaptcha() {
+            const token = document.getElementById('debugToken').value;
+            if (!token) {
+                document.getElementById('debugResult').innerHTML = '<p class="error">No token provided</p>';
+                return;
+            }
+
+            try {
+                document.getElementById('debugResult').innerHTML = '<p>Verifying token...</p>';
+
+                const response = await fetch('/b2c-client/verify-captcha', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ token })
+                });
+
+                const data = await response.json();
+
+                document.getElementById('debugResult').innerHTML =
+                    `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+            } catch (error) {
+                document.getElementById('debugResult').innerHTML =
+                    `<p class="error">Error: ${error.message}</p>`;
+            }
+        }
+
+        document.getElementById('registrationForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            if (!captchaToken) {
+                document.getElementById('message').innerHTML = '<p class="error">Please complete the captcha</p>';
+                return;
+            }
+
+            const formData = {
+                firstname: document.getElementById('firstname').value,
+                lastname: document.getElementById('lastname').value,
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value,
+                birthday: document.getElementById('birthday').value,
+                gender: document.getElementById('gender').value,
+                phone: document.getElementById('phone').value,
+                address: document.getElementById('address').value,
+                schoolName: document.getElementById('schoolName').value,
+                captchaToken: captchaToken
+            };
+
+            try {
+                document.getElementById('message').innerHTML = '<p>Submitting registration...</p>';
+
+                const response = await fetch('/b2c-client/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    document.getElementById('message').innerHTML = '<p class="success">Registration successful! You can now log in.</p>';
+                    document.getElementById('registrationForm').reset();
+                    // Reset the captcha
+                    turnstile.reset();
+                    document.getElementById('captchaStatus').textContent = '';
+                } else {
+                    document.getElementById('message').innerHTML = `<p class="error">Error: ${data.message || 'Registration failed'}</p>`;
+                    // If captcha failed, reset it
+                    if (data.message && data.message.includes('captcha')) {
+                        turnstile.reset();
+                        document.getElementById('captchaStatus').textContent = '';
+                    }
+                }
+            } catch (error) {
+                document.getElementById('message').innerHTML = `<p class="error">Error: ${error.message}</p>`;
+            }
+        });
+    </script>
+</body>
+</html>
